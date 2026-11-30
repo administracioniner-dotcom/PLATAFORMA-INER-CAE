@@ -1,5 +1,5 @@
 import { createServiceClient } from "@/lib/supabase/server";
-import { MAX_CUERPO, claveConfigurada, claveValida, extraerLote, validarExpediente, type EntradaExpediente } from "@/lib/integracion";
+import { MAX_CUERPO, ORIGEN_APP, claveConfigurada, claveValida, extraerLote, validarExpediente, type EntradaExpediente } from "@/lib/integracion";
 
 export const dynamic = "force-dynamic";
 
@@ -11,11 +11,11 @@ const json = (cuerpo: unknown, estado = 200) =>
 
 type Resultado = {
   origenId: string | null;
-  resultado: "se_crearia" | "rechazado";
-  destino?: "mis_clientes" | "colaborador";
+  resultado: "se_crearia" | "ya_existe" | "rechazado";
+  destino?: "mis_clientes";
   fase?: number;
   ficha?: { codigo: string; nombre: string };
-  duplicado?: string;
+  clienteId?: string;
   errores?: string[];
 };
 
@@ -23,8 +23,11 @@ type Resultado = {
  * Recibe expedientes de Expedientes CAE (Centro de control).
  *
  * PASO 2 DEL PLAN: SOLO SIMULACIÓN. Esta ruta valida y responde qué crearía, pero no escribe nada en la base de datos:
- * no hay ninguna orden de inserción ni de actualización en este fichero. La escritura llegará en su propio paso,
- * detrás de un interruptor aparte, y después de aplicar el cambio de base de datos (columna de origen).
+ * solo hace lecturas. La escritura llegará en su propio paso, detrás de un interruptor aparte, usando la función
+ * integracion_crear_cliente_directo (ya aplicada en la base de datos).
+ *
+ * Primera versión: solo clientes directos («Mis clientes»). Un expediente con colaborador se rechaza hasta que ese
+ * destino exista, porque crear un cliente de colaborador envía un mensaje automático al colaborador y le aplica una comisión por defecto.
  *
  * Seguridad: no usa la sesión de la plataforma (el middleware deja pasar /api/integracion) y se protege con una clave
  * compartida en INTEGRACION_SECRETO. Sin clave configurada responde 503 y no acepta nada.
@@ -49,22 +52,23 @@ export async function POST(req: Request) {
   const validados = lote.items.map(validarExpediente);
   const buenos = validados.flatMap((v) => (v.ok ? [v.valor] : []));
 
-  // Lecturas, nunca escrituras: qué fichas y colaboradores existen de verdad.
-  const fichas = new Map<string, { codigo: string; nombre: string }[]>();
-  const colaboradores = new Set<string>();
+  // Lecturas, nunca escrituras: qué fichas existen y qué expedientes ya se crearon antes.
+  const fichas = new Map<string, { codigo: string; nombre: string }>();
+  const yaCreados = new Map<string, string>();
   try {
     const supabase = createServiceClient();
     const codigos = [...new Set(buenos.map((e) => e.ficha))];
     if (codigos.length) {
       const { data, error } = await supabase.from("fichas_tipo").select("codigo,nombre").in("codigo", codigos);
       if (error) throw error;
-      for (const f of data ?? []) fichas.set(f.codigo, [...(fichas.get(f.codigo) ?? []), f]);
+      for (const f of data ?? []) fichas.set(f.codigo, f);
     }
-    const ids = [...new Set(buenos.flatMap((e) => (e.colaboradorId ? [e.colaboradorId] : [])))];
+    const ids = [...new Set(buenos.map((e) => e.origenId))];
     if (ids.length) {
-      const { data, error } = await supabase.from("profiles").select("id").eq("rol", "colaborador").in("id", ids);
+      const { data, error } = await supabase
+        .from("integracion_origenes").select("origen_id,cliente_directo_id").eq("origen_app", ORIGEN_APP).in("origen_id", ids);
       if (error) throw error;
-      for (const p of data ?? []) colaboradores.add(String(p.id).toLowerCase());
+      for (const o of data ?? []) yaCreados.set(o.origen_id, o.cliente_directo_id);
     }
   } catch (e) {
     console.error("integracion/expedientes", e);
@@ -80,25 +84,18 @@ export async function POST(req: Request) {
     vistos.add(e.origenId);
     const f = fichas.get(e.ficha);
     if (!f) errores.push(`ficha: no existe ningún tipo de ficha con el código «${e.ficha}».`);
-    else if (f.length > 1) errores.push(`ficha: el código «${e.ficha}» lo comparten varios tipos de ficha.`);
-    if (e.colaboradorId && !colaboradores.has(e.colaboradorId)) errores.push("colaboradorId: no corresponde a ningún colaborador.");
+    if (e.colaboradorId) errores.push("colaboradorId: de momento solo se crean clientes directos; el expediente queda en espera.");
     if (errores.length) return { origenId: e.origenId, resultado: "rechazado", errores };
-    return {
-      origenId: e.origenId,
-      resultado: "se_crearia",
-      destino: e.colaboradorId ? "colaborador" : "mis_clientes",
-      fase: FASE_INICIAL,
-      ficha: f![0],
-      // Hasta que exista la columna de origen (paso 3) no se puede saber si ya se creó antes.
-      duplicado: "no comprobado: falta la columna de origen (paso 3 del plan)",
-    };
+    const previo = yaCreados.get(e.origenId);
+    if (previo) return { origenId: e.origenId, resultado: "ya_existe", destino: "mis_clientes", clienteId: previo };
+    return { origenId: e.origenId, resultado: "se_crearia", destino: "mis_clientes", fase: FASE_INICIAL, ficha: f };
   });
 
-  const seCrearian = resultados.filter((r) => r.resultado === "se_crearia").length;
+  const cuenta = (r: Resultado["resultado"]) => resultados.filter((x) => x.resultado === r).length;
   return json({
     simulacion: true,
     nota: "No se ha escrito nada en la base de datos.",
-    resumen: { recibidos: resultados.length, seCrearian, rechazados: resultados.length - seCrearian },
+    resumen: { recibidos: resultados.length, seCrearian: cuenta("se_crearia"), yaExisten: cuenta("ya_existe"), rechazados: cuenta("rechazado") },
     resultados,
   });
 }

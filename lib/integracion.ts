@@ -14,10 +14,13 @@ export const MAX_LOTE = 50;
 /** Tamaño máximo del cuerpo de la petición, en bytes. */
 export const MAX_CUERPO = 100_000;
 export const MIN_CLAVE = 32;
+/** Nombre con el que esta entrada apunta el origen en integracion_origenes. */
+export const ORIGEN_APP = "expedientes-cae";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ID_ORIGEN = /^[A-Za-z0-9_.-]{1,80}$/;
-const CODIGO_FICHA = /^[A-Za-z0-9_.\- ]{1,60}$/;
+/** Como fichas_tipo.codigo en la base de datos: único y de 40 caracteres como máximo. */
+const CODIGO_FICHA = /^[A-Za-z0-9_.\- ]{1,40}$/;
 
 /** True si hay una clave configurada y es lo bastante larga. Sin ella la entrada queda cerrada. */
 export const claveConfigurada = (esperada: string | undefined): boolean => !!esperada && esperada.length >= MIN_CLAVE;
