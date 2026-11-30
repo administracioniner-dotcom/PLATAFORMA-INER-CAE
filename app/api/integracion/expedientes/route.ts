@@ -117,7 +117,7 @@ export async function POST(req: Request) {
       const e = porId.get(r.origenId)!;
       const { data, error } = await supabase.rpc("integracion_crear_cliente_directo", {
         p_origen_app: ORIGEN_APP, p_origen_id: e.origenId, p_nombre: e.nombre, p_ficha_codigo: e.ficha,
-        p_mwh: e.mwh, p_numero: e.numero, p_fase: e.fase,
+        p_mwh: e.mwh, p_numero: e.numero, p_fase: e.fase, p_precio_mwh: e.precioMwh,
       });
       if (error) { console.error("integracion/expedientes crear", e.origenId, error.message); r.resultado = "error"; r.errores = ["No se pudo crear el cliente."]; continue; }
       const fila = Array.isArray(data) ? data[0] : data;

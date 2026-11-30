@@ -8,6 +8,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 /** Mismos límites que las pantallas de la plataforma (app/actions.ts). */
 export const MAX_NOMBRE = 200;
 export const MAX_MWH = 1_000_000;
+/** Tope del precio por MWh: el mismo que la restricción de la tabla clientes_directos. */
+export const MAX_PRECIO = 100_000;
 export const MAX_NUMERO = 60;
 /** Expedientes que se aceptan en una sola llamada. */
 export const MAX_LOTE = 50;
@@ -41,6 +43,8 @@ export type EntradaExpediente = {
   nombre: string;
   numero: string | null;
   mwh: number | null;
+  /** Precio por MWh del cliente (€/MWh). Si no llega, la plataforma deja el valor por defecto (100). */
+  precioMwh: number | null;
   /** Código del tipo de ficha (fichas_tipo.codigo). */
   ficha: string;
   /** Solo si el expediente tiene colaborador; si no, es un cliente directo de INER («Mis clientes»). */
@@ -81,6 +85,11 @@ export function validarExpediente(x: unknown): Validacion {
     if (typeof o.mwh !== "number" || !Number.isFinite(o.mwh) || o.mwh < 0 || o.mwh > MAX_MWH) errores.push("mwh: un número entre 0 y 1.000.000.");
     else mwh = o.mwh;
   }
+  let precioMwh: number | null = null;
+  if (o.precioMwh !== undefined && o.precioMwh !== null && o.precioMwh !== "") {
+    if (typeof o.precioMwh !== "number" || !Number.isFinite(o.precioMwh) || o.precioMwh < 0 || o.precioMwh > MAX_PRECIO) errores.push("precioMwh: un número entre 0 y 100.000.");
+    else precioMwh = o.precioMwh;
+  }
 
   const ficha = esTexto(o.ficha) ? o.ficha.trim() : "";
   if (!ficha) errores.push("ficha: obligatoria. Sin ficha el expediente no se envía.");
@@ -99,7 +108,7 @@ export function validarExpediente(x: unknown): Validacion {
   }
 
   if (errores.length) return { ok: false, origenId, errores };
-  return { ok: true, valor: { origenId: origenId as string, nombre, numero, mwh, ficha, colaboradorId, fase } };
+  return { ok: true, valor: { origenId: origenId as string, nombre, numero, mwh, precioMwh, ficha, colaboradorId, fase } };
 }
 
 /** Comprueba la forma del cuerpo: { expedientes: [...] } con entre 1 y MAX_LOTE elementos. */
@@ -112,7 +121,7 @@ export function extraerLote(cuerpo: unknown): { ok: true; items: unknown[] } | {
 
 /* ---------- cambios posteriores: solo fase y MWh ---------- */
 
-export type CambioExpediente = { origenId: string; fase: number | null; mwh: number | null };
+export type CambioExpediente = { origenId: string; fase: number | null; mwh: number | null; precioMwh: number | null };
 export type ValidacionCambio = { ok: true; valor: CambioExpediente } | { ok: false; origenId: string | null; errores: string[] };
 
 /** Valida un cambio recibido: el identificador de origen y, al menos, la fase o los MWh. Nunca lanza. */
@@ -132,9 +141,14 @@ export function validarCambio(x: unknown): ValidacionCambio {
     if (typeof o.mwh !== "number" || !Number.isFinite(o.mwh) || o.mwh < 0 || o.mwh > MAX_MWH) errores.push("mwh: un número entre 0 y 1.000.000.");
     else mwh = o.mwh;
   }
-  if (fase === null && mwh === null && !errores.length) errores.push("Hace falta la fase o los MWh.");
+  let precioMwh: number | null = null;
+  if (o.precioMwh !== undefined && o.precioMwh !== null) {
+    if (typeof o.precioMwh !== "number" || !Number.isFinite(o.precioMwh) || o.precioMwh < 0 || o.precioMwh > MAX_PRECIO) errores.push("precioMwh: un número entre 0 y 100.000.");
+    else precioMwh = o.precioMwh;
+  }
+  if (fase === null && mwh === null && precioMwh === null && !errores.length) errores.push("Hace falta la fase, los MWh o el precio por MWh.");
   if (errores.length) return { ok: false, origenId, errores };
-  return { ok: true, valor: { origenId: origenId as string, fase, mwh } };
+  return { ok: true, valor: { origenId: origenId as string, fase, mwh, precioMwh } };
 }
 
 /** Comprueba la forma del cuerpo: { cambios: [...] } con entre 1 y MAX_LOTE elementos. */
@@ -150,10 +164,11 @@ export function extraerCambios(cuerpo: unknown): { ok: true; items: unknown[] } 
  * la fase solo avanza (nunca retrocede, para no pisar lo que alguien haya movido a mano) y los MWh se sustituyen cuando llega uno nuevo
  * (si no llega ninguno, se conserva el que hay).
  */
-export function calcularCambio(actual: { fase: number; mwh: number | null }, c: CambioExpediente) {
+export function calcularCambio(actual: { fase: number; mwh: number | null; precioMwh: number | null }, c: CambioExpediente) {
   const fase = Math.max(actual.fase, c.fase ?? actual.fase);
   const mwh = c.mwh ?? actual.mwh;
-  return { fase: { de: actual.fase, a: fase }, mwh: { de: actual.mwh, a: mwh }, cambia: fase !== actual.fase || mwh !== actual.mwh };
+  const precioMwh = c.precioMwh ?? actual.precioMwh;
+  return { fase: { de: actual.fase, a: fase }, mwh: { de: actual.mwh, a: mwh }, precioMwh: { de: actual.precioMwh, a: precioMwh }, cambia: fase !== actual.fase || mwh !== actual.mwh || precioMwh !== actual.precioMwh };
 }
 
 /**

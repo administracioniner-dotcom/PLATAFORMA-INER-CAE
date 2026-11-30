@@ -11,6 +11,7 @@ type Resultado = {
   resultado: "se_actualizaria" | "actualizado" | "sin_cambios" | "aun_no_existe" | "rechazado" | "error";
   fase?: { de: number; a: number };
   mwh?: { de: number | null; a: number | null };
+  precioMwh?: { de: number | null; a: number | null };
   errores?: string[];
 };
 
@@ -46,7 +47,7 @@ export async function POST(req: Request) {
 
   // Solo lecturas: a qué cliente corresponde cada expediente y cómo está hoy.
   const clientePorOrigen = new Map<string, string>();
-  const estado = new Map<string, { fase: number; mwh: number | null }>();
+  const estado = new Map<string, { fase: number; mwh: number | null; precioMwh: number | null }>();
   try {
     if (ids.length) {
       const supabase = createServiceClient();
@@ -56,9 +57,9 @@ export async function POST(req: Request) {
       for (const o of origenes ?? []) clientePorOrigen.set(o.origen_id, o.cliente_directo_id);
       const clienteIds = [...new Set(clientePorOrigen.values())];
       if (clienteIds.length) {
-        const { data: clientes, error: e2 } = await supabase.from("clientes_directos").select("id,fase,mwh").in("id", clienteIds);
+        const { data: clientes, error: e2 } = await supabase.from("clientes_directos").select("id,fase,mwh,precio_mwh").in("id", clienteIds);
         if (e2) throw e2;
-        for (const c of clientes ?? []) estado.set(c.id, { fase: Number(c.fase), mwh: c.mwh == null ? null : Number(c.mwh) });
+        for (const c of clientes ?? []) estado.set(c.id, { fase: Number(c.fase), mwh: c.mwh == null ? null : Number(c.mwh), precioMwh: c.precio_mwh == null ? null : Number(c.precio_mwh) });
       }
     }
   } catch (e) {
@@ -72,7 +73,7 @@ export async function POST(req: Request) {
     const actual = clienteId ? estado.get(clienteId) : undefined;
     if (!actual) return { origenId: v.valor.origenId, resultado: "aun_no_existe" };
     const r = calcularCambio(actual, v.valor);
-    return { origenId: v.valor.origenId, resultado: r.cambia ? "se_actualizaria" : "sin_cambios", fase: r.fase, mwh: r.mwh };
+    return { origenId: v.valor.origenId, resultado: r.cambia ? "se_actualizaria" : "sin_cambios", fase: r.fase, mwh: r.mwh, precioMwh: r.precioMwh };
   });
 
   if (aplicar) {
@@ -82,7 +83,7 @@ export async function POST(req: Request) {
       if (r.resultado !== "se_actualizaria" || !r.origenId) continue;
       const c = porId.get(r.origenId)!;
       const { error } = await supabase.rpc("integracion_actualizar_cliente_directo", {
-        p_origen_app: ORIGEN_APP, p_origen_id: c.origenId, p_fase: c.fase, p_mwh: c.mwh,
+        p_origen_app: ORIGEN_APP, p_origen_id: c.origenId, p_fase: c.fase, p_mwh: c.mwh, p_precio_mwh: c.precioMwh,
       });
       if (error) { console.error("integracion/expedientes/cambios", c.origenId, error.message); r.resultado = "error"; r.errores = ["No se pudo actualizar el cliente."]; continue; }
       r.resultado = "actualizado";
