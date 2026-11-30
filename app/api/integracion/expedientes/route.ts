@@ -1,5 +1,5 @@
 import { createServiceClient } from "@/lib/supabase/server";
-import { MAX_CUERPO, ORIGEN_APP, claveConfigurada, claveValida, extraerLote, nombreNormalizado, validarExpediente, type EntradaExpediente } from "@/lib/integracion";
+import { MAX_CUERPO, ORIGEN_APP, claveConfigurada, claveValida, escrituraAutorizada, extraerLote, nombreNormalizado, pideAplicar, validarExpediente, type EntradaExpediente } from "@/lib/integracion";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +8,7 @@ const json = (cuerpo: unknown, estado = 200) =>
 
 type Resultado = {
   origenId: string | null;
-  resultado: "se_crearia" | "ya_existe" | "posible_duplicado" | "rechazado";
+  resultado: "se_crearia" | "creado" | "ya_existe" | "posible_duplicado" | "rechazado" | "error";
   destino?: "mis_clientes";
   fase?: number;
   ficha?: { codigo: string; nombre: string };
@@ -21,9 +21,11 @@ type Resultado = {
 /**
  * Recibe expedientes de Expedientes CAE (Centro de control).
  *
- * PASO 2 DEL PLAN: SOLO SIMULACIÓN. Esta ruta valida y responde qué crearía, pero no escribe nada en la base de datos:
- * solo hace lecturas. La escritura llegará en su propio paso, detrás de un interruptor aparte, usando la función
- * integracion_crear_cliente_directo (ya aplicada en la base de datos).
+ * Por defecto SOLO SIMULA: valida y responde qué crearía, sin escribir nada (solo lecturas).
+ * Escribe únicamente si la llamada trae { aplicar: true } Y el entorno tiene INTEGRACION_ESCRITURA=si; entonces crea cada
+ * cliente con la función integracion_crear_cliente_directo (todo o nada por cliente, sin duplicar un origen ya creado).
+ * Pedir aplicar sin tener la escritura autorizada responde 403 y no hace nada. Los posibles duplicados por nombre NUNCA se
+ * crean solos: esperan a que una persona decida.
  *
  * Antes de crear se avisa de los posibles duplicados por nombre (clientes que ya existen en «Mis clientes» o en un colaborador).
  *
@@ -49,6 +51,8 @@ export async function POST(req: Request) {
   }
   const lote = extraerLote(cuerpo);
   if (!lote.ok) return json({ error: lote.error }, lote.estado);
+  const aplicar = pideAplicar(cuerpo);
+  if (aplicar && !escrituraAutorizada(process.env.INTEGRACION_ESCRITURA)) return json({ error: "La escritura no está activada en este entorno." }, 403);
 
   const validados = lote.items.map(validarExpediente);
   const buenos = validados.flatMap((v) => (v.ok ? [v.valor] : []));
@@ -104,11 +108,29 @@ export async function POST(req: Request) {
     return { origenId: e.origenId, resultado: "se_crearia", destino: "mis_clientes", fase: e.fase, ficha: f };
   });
 
+  if (aplicar) {
+    // Escritura real, de uno en uno: cada llamada a la función es todo o nada y un fallo no frena a los demás.
+    const supabase = createServiceClient();
+    const porId = new Map(buenos.map((e) => [e.origenId, e]));
+    for (const r of resultados) {
+      if (r.resultado !== "se_crearia" || !r.origenId) continue;
+      const e = porId.get(r.origenId)!;
+      const { data, error } = await supabase.rpc("integracion_crear_cliente_directo", {
+        p_origen_app: ORIGEN_APP, p_origen_id: e.origenId, p_nombre: e.nombre, p_ficha_codigo: e.ficha,
+        p_mwh: e.mwh, p_numero: e.numero, p_fase: e.fase,
+      });
+      if (error) { console.error("integracion/expedientes crear", e.origenId, error.message); r.resultado = "error"; r.errores = ["No se pudo crear el cliente."]; continue; }
+      const fila = Array.isArray(data) ? data[0] : data;
+      r.clienteId = fila?.cliente_id;
+      r.resultado = fila?.creado ? "creado" : "ya_existe";
+    }
+  }
+
   const cuenta = (r: Resultado["resultado"]) => resultados.filter((x) => x.resultado === r).length;
   return json({
-    simulacion: true,
-    nota: "No se ha escrito nada en la base de datos.",
-    resumen: { recibidos: resultados.length, seCrearian: cuenta("se_crearia"), yaExisten: cuenta("ya_existe"), posiblesDuplicados: cuenta("posible_duplicado"), rechazados: cuenta("rechazado") },
+    simulacion: !aplicar,
+    nota: aplicar ? "Escritura real: los clientes «creado» ya existen en Mis clientes." : "No se ha escrito nada en la base de datos.",
+    resumen: { recibidos: resultados.length, seCrearian: cuenta("se_crearia"), creados: cuenta("creado"), yaExisten: cuenta("ya_existe"), posiblesDuplicados: cuenta("posible_duplicado"), rechazados: cuenta("rechazado"), errores: cuenta("error") },
     resultados,
   });
 }

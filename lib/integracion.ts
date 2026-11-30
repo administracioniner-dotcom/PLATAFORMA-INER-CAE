@@ -155,3 +155,12 @@ export function calcularCambio(actual: { fase: number; mwh: number | null }, c: 
   const mwh = c.mwh ?? actual.mwh;
   return { fase: { de: actual.fase, a: fase }, mwh: { de: actual.mwh, a: mwh }, cambia: fase !== actual.fase || mwh !== actual.mwh };
 }
+
+/**
+ * Escritura real: solo si la llamada lo pide ({ aplicar: true }) Y la variable INTEGRACION_ESCRITURA vale «si».
+ * Sin la variable, las rutas solo simulan (y pedir aplicar responde 403). Dos interruptores a propósito: la petición
+ * dice qué quiere hacer; la variable, si este entorno está autorizado a escribir (la vista previa no lo estará).
+ */
+export const pideAplicar = (cuerpo: unknown): boolean =>
+  !!cuerpo && typeof cuerpo === "object" && (cuerpo as { aplicar?: unknown }).aplicar === true;
+export const escrituraAutorizada = (valor: string | undefined): boolean => valor === "si";

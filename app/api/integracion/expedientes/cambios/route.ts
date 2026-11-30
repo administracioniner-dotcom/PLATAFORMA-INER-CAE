@@ -1,5 +1,5 @@
 import { createServiceClient } from "@/lib/supabase/server";
-import { MAX_CUERPO, ORIGEN_APP, calcularCambio, claveConfigurada, claveValida, extraerCambios, validarCambio } from "@/lib/integracion";
+import { MAX_CUERPO, ORIGEN_APP, calcularCambio, claveConfigurada, claveValida, escrituraAutorizada, extraerCambios, pideAplicar, validarCambio } from "@/lib/integracion";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +8,7 @@ const json = (cuerpo: unknown, estado = 200) =>
 
 type Resultado = {
   origenId: string | null;
-  resultado: "se_actualizaria" | "sin_cambios" | "aun_no_existe" | "rechazado";
+  resultado: "se_actualizaria" | "actualizado" | "sin_cambios" | "aun_no_existe" | "rechazado" | "error";
   fase?: { de: number; a: number };
   mwh?: { de: number | null; a: number | null };
   errores?: string[];
@@ -17,8 +17,8 @@ type Resultado = {
 /**
  * Cambios posteriores de un expediente que ya es cliente de la plataforma: solo la fase y los MWh.
  *
- * SOLO SIMULACIÓN (como la ruta de creación): responde qué cambiaría, sin escribir nada en la base de datos. La escritura
- * llegará en su propio paso y usará la función integracion_actualizar_cliente_directo.
+ * Por defecto SOLO SIMULA (como la ruta de creación). Escribe únicamente con { aplicar: true } y INTEGRACION_ESCRITURA=si
+ * en el entorno (si no, pedir aplicar responde 403), usando la función integracion_actualizar_cliente_directo.
  *
  * Reglas: la fase solo avanza (nunca retrocede, para no pisar lo que alguien haya movido a mano) y los MWh se sustituyen
  * cuando llega uno nuevo. Un expediente que todavía no se ha creado en la plataforma responde «aun_no_existe» y se ignora.
@@ -38,6 +38,8 @@ export async function POST(req: Request) {
   }
   const lote = extraerCambios(cuerpo);
   if (!lote.ok) return json({ error: lote.error }, lote.estado);
+  const aplicar = pideAplicar(cuerpo);
+  if (aplicar && !escrituraAutorizada(process.env.INTEGRACION_ESCRITURA)) return json({ error: "La escritura no está activada en este entorno." }, 403);
 
   const validados = lote.items.map(validarCambio);
   const ids = [...new Set(validados.flatMap((v) => (v.ok ? [v.valor.origenId] : [])))];
@@ -73,11 +75,25 @@ export async function POST(req: Request) {
     return { origenId: v.valor.origenId, resultado: r.cambia ? "se_actualizaria" : "sin_cambios", fase: r.fase, mwh: r.mwh };
   });
 
+  if (aplicar) {
+    const supabase = createServiceClient();
+    const porId = new Map(validados.flatMap((v) => (v.ok ? [[v.valor.origenId, v.valor] as const] : [])));
+    for (const r of resultados) {
+      if (r.resultado !== "se_actualizaria" || !r.origenId) continue;
+      const c = porId.get(r.origenId)!;
+      const { error } = await supabase.rpc("integracion_actualizar_cliente_directo", {
+        p_origen_app: ORIGEN_APP, p_origen_id: c.origenId, p_fase: c.fase, p_mwh: c.mwh,
+      });
+      if (error) { console.error("integracion/expedientes/cambios", c.origenId, error.message); r.resultado = "error"; r.errores = ["No se pudo actualizar el cliente."]; continue; }
+      r.resultado = "actualizado";
+    }
+  }
+
   const cuenta = (r: Resultado["resultado"]) => resultados.filter((x) => x.resultado === r).length;
   return json({
-    simulacion: true,
-    nota: "No se ha escrito nada en la base de datos.",
-    resumen: { recibidos: resultados.length, seActualizarian: cuenta("se_actualizaria"), sinCambios: cuenta("sin_cambios"), aunNoExisten: cuenta("aun_no_existe"), rechazados: cuenta("rechazado") },
+    simulacion: !aplicar,
+    nota: aplicar ? "Escritura real: los clientes «actualizado» ya tienen la fase y los MWh nuevos." : "No se ha escrito nada en la base de datos.",
+    resumen: { recibidos: resultados.length, seActualizarian: cuenta("se_actualizaria"), actualizados: cuenta("actualizado"), sinCambios: cuenta("sin_cambios"), aunNoExisten: cuenta("aun_no_existe"), rechazados: cuenta("rechazado"), errores: cuenta("error") },
     resultados,
   });
 }
