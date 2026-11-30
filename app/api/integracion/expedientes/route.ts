@@ -1,21 +1,20 @@
 import { createServiceClient } from "@/lib/supabase/server";
-import { MAX_CUERPO, ORIGEN_APP, claveConfigurada, claveValida, extraerLote, validarExpediente, type EntradaExpediente } from "@/lib/integracion";
+import { MAX_CUERPO, ORIGEN_APP, claveConfigurada, claveValida, extraerLote, nombreNormalizado, validarExpediente, type EntradaExpediente } from "@/lib/integracion";
 
 export const dynamic = "force-dynamic";
-
-/** Fase en la que nace el cliente: la primera («Cálculo de CAEs», índice 0). Luego se mueve a mano en la plataforma. */
-const FASE_INICIAL = 0;
 
 const json = (cuerpo: unknown, estado = 200) =>
   Response.json(cuerpo, { status: estado, headers: { "Cache-Control": "no-store" } });
 
 type Resultado = {
   origenId: string | null;
-  resultado: "se_crearia" | "ya_existe" | "rechazado";
+  resultado: "se_crearia" | "ya_existe" | "posible_duplicado" | "rechazado";
   destino?: "mis_clientes";
   fase?: number;
   ficha?: { codigo: string; nombre: string };
   clienteId?: string;
+  /** Si ya hay un cliente con el mismo nombre (sin mayúsculas ni tildes): dónde. No se crea hasta que una persona lo decida. */
+  existeEn?: "mis_clientes" | "cliente_de_colaborador";
   errores?: string[];
 };
 
@@ -25,6 +24,8 @@ type Resultado = {
  * PASO 2 DEL PLAN: SOLO SIMULACIÓN. Esta ruta valida y responde qué crearía, pero no escribe nada en la base de datos:
  * solo hace lecturas. La escritura llegará en su propio paso, detrás de un interruptor aparte, usando la función
  * integracion_crear_cliente_directo (ya aplicada en la base de datos).
+ *
+ * Antes de crear se avisa de los posibles duplicados por nombre (clientes que ya existen en «Mis clientes» o en un colaborador).
  *
  * Primera versión: solo clientes directos («Mis clientes»). Un expediente con colaborador se rechaza hasta que ese
  * destino exista, porque crear un cliente de colaborador envía un mensaje automático al colaborador y le aplica una comisión por defecto.
@@ -55,6 +56,7 @@ export async function POST(req: Request) {
   // Lecturas, nunca escrituras: qué fichas existen y qué expedientes ya se crearon antes.
   const fichas = new Map<string, { codigo: string; nombre: string }>();
   const yaCreados = new Map<string, string>();
+  const nombresExistentes = new Map<string, "mis_clientes" | "cliente_de_colaborador">();
   try {
     const supabase = createServiceClient();
     const codigos = [...new Set(buenos.map((e) => e.ficha))];
@@ -69,6 +71,15 @@ export async function POST(req: Request) {
         .from("integracion_origenes").select("origen_id,cliente_directo_id").eq("origen_app", ORIGEN_APP).in("origen_id", ids);
       if (error) throw error;
       for (const o of data ?? []) yaCreados.set(o.origen_id, o.cliente_directo_id);
+    }
+    // Nombres que ya existen, para avisar de posibles duplicados. Se lee por páginas porque Supabase da como máximo 1.000 filas por consulta.
+    for (const [tabla, donde] of [["clientes_directos", "mis_clientes"], ["clientes", "cliente_de_colaborador"]] as const) {
+      for (let desde = 0; desde < 20000; desde += 1000) {
+        const { data, error } = await supabase.from(tabla).select("nombre").order("nombre").range(desde, desde + 999);
+        if (error) throw error;
+        for (const c of data ?? []) { const k = nombreNormalizado(String(c.nombre ?? "")); if (k && !nombresExistentes.has(k)) nombresExistentes.set(k, donde); }
+        if (!data || data.length < 1000) break;
+      }
     }
   } catch (e) {
     console.error("integracion/expedientes", e);
@@ -88,14 +99,16 @@ export async function POST(req: Request) {
     if (errores.length) return { origenId: e.origenId, resultado: "rechazado", errores };
     const previo = yaCreados.get(e.origenId);
     if (previo) return { origenId: e.origenId, resultado: "ya_existe", destino: "mis_clientes", clienteId: previo };
-    return { origenId: e.origenId, resultado: "se_crearia", destino: "mis_clientes", fase: FASE_INICIAL, ficha: f };
+    const parecido = nombresExistentes.get(nombreNormalizado(e.nombre));
+    if (parecido) return { origenId: e.origenId, resultado: "posible_duplicado", destino: "mis_clientes", existeEn: parecido, errores: ['Ya hay un cliente con ese nombre. No se crea hasta que una persona decida si es el mismo.'] };
+    return { origenId: e.origenId, resultado: "se_crearia", destino: "mis_clientes", fase: e.fase, ficha: f };
   });
 
   const cuenta = (r: Resultado["resultado"]) => resultados.filter((x) => x.resultado === r).length;
   return json({
     simulacion: true,
     nota: "No se ha escrito nada en la base de datos.",
-    resumen: { recibidos: resultados.length, seCrearian: cuenta("se_crearia"), yaExisten: cuenta("ya_existe"), rechazados: cuenta("rechazado") },
+    resumen: { recibidos: resultados.length, seCrearian: cuenta("se_crearia"), yaExisten: cuenta("ya_existe"), posiblesDuplicados: cuenta("posible_duplicado"), rechazados: cuenta("rechazado") },
     resultados,
   });
 }

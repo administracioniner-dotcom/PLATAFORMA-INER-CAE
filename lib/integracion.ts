@@ -45,7 +45,13 @@ export type EntradaExpediente = {
   ficha: string;
   /** Solo si el expediente tiene colaborador; si no, es un cliente directo de INER («Mis clientes»). */
   colaboradorId: string | null;
+  /** Fase en la que nace el cliente: 0 «Cálculo de CAEs» … 5 «CAE expedido». Por defecto 0. */
+  fase: number;
 };
+
+/** Nombre para comparar: sin mayúsculas, sin tildes y con los espacios y signos reducidos a un espacio. */
+export const nombreNormalizado = (s: string): string =>
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9ñ]+/g, " ").trim();
 
 export type Validacion = { ok: true; valor: EntradaExpediente } | { ok: false; origenId: string | null; errores: string[] };
 
@@ -86,8 +92,14 @@ export function validarExpediente(x: unknown): Validacion {
     else colaboradorId = o.colaboradorId.toLowerCase();
   }
 
+  let fase = 0;
+  if (o.fase !== undefined && o.fase !== null) {
+    if (typeof o.fase !== "number" || !Number.isInteger(o.fase) || o.fase < 0 || o.fase > 5) errores.push("fase: un número entero entre 0 y 5.");
+    else fase = o.fase;
+  }
+
   if (errores.length) return { ok: false, origenId, errores };
-  return { ok: true, valor: { origenId: origenId as string, nombre, numero, mwh, ficha, colaboradorId } };
+  return { ok: true, valor: { origenId: origenId as string, nombre, numero, mwh, ficha, colaboradorId, fase } };
 }
 
 /** Comprueba la forma del cuerpo: { expedientes: [...] } con entre 1 y MAX_LOTE elementos. */
