@@ -109,3 +109,49 @@ export function extraerLote(cuerpo: unknown): { ok: true; items: unknown[] } | {
   if (lista.length > MAX_LOTE) return { ok: false, estado: 413, error: `Como máximo ${MAX_LOTE} expedientes por llamada.` };
   return { ok: true, items: lista };
 }
+
+/* ---------- cambios posteriores: solo fase y MWh ---------- */
+
+export type CambioExpediente = { origenId: string; fase: number | null; mwh: number | null };
+export type ValidacionCambio = { ok: true; valor: CambioExpediente } | { ok: false; origenId: string | null; errores: string[] };
+
+/** Valida un cambio recibido: el identificador de origen y, al menos, la fase o los MWh. Nunca lanza. */
+export function validarCambio(x: unknown): ValidacionCambio {
+  const errores: string[] = [];
+  const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+  const origenId = typeof o.origenId === "string" && ID_ORIGEN.test(o.origenId) ? o.origenId : null;
+  if (!origenId) errores.push("origenId: obligatorio, solo letras, números, punto, guion y guion bajo (máximo 80).");
+
+  let fase: number | null = null;
+  if (o.fase !== undefined && o.fase !== null) {
+    if (typeof o.fase !== "number" || !Number.isInteger(o.fase) || o.fase < 0 || o.fase > 5) errores.push("fase: un número entero entre 0 y 5.");
+    else fase = o.fase;
+  }
+  let mwh: number | null = null;
+  if (o.mwh !== undefined && o.mwh !== null) {
+    if (typeof o.mwh !== "number" || !Number.isFinite(o.mwh) || o.mwh < 0 || o.mwh > MAX_MWH) errores.push("mwh: un número entre 0 y 1.000.000.");
+    else mwh = o.mwh;
+  }
+  if (fase === null && mwh === null && !errores.length) errores.push("Hace falta la fase o los MWh.");
+  if (errores.length) return { ok: false, origenId, errores };
+  return { ok: true, valor: { origenId: origenId as string, fase, mwh } };
+}
+
+/** Comprueba la forma del cuerpo: { cambios: [...] } con entre 1 y MAX_LOTE elementos. */
+export function extraerCambios(cuerpo: unknown): { ok: true; items: unknown[] } | { ok: false; estado: number; error: string } {
+  const lista = cuerpo && typeof cuerpo === "object" ? (cuerpo as { cambios?: unknown }).cambios : undefined;
+  if (!Array.isArray(lista) || lista.length === 0) return { ok: false, estado: 400, error: "Se esperaba { cambios: [ … ] } con al menos un cambio." };
+  if (lista.length > MAX_LOTE) return { ok: false, estado: 413, error: `Como máximo ${MAX_LOTE} cambios por llamada.` };
+  return { ok: true, items: lista };
+}
+
+/**
+ * Qué pasaría con un cliente ya creado. Mismas reglas que la función de la base de datos integracion_actualizar_cliente_directo:
+ * la fase solo avanza (nunca retrocede, para no pisar lo que alguien haya movido a mano) y los MWh se sustituyen cuando llega uno nuevo
+ * (si no llega ninguno, se conserva el que hay).
+ */
+export function calcularCambio(actual: { fase: number; mwh: number | null }, c: CambioExpediente) {
+  const fase = Math.max(actual.fase, c.fase ?? actual.fase);
+  const mwh = c.mwh ?? actual.mwh;
+  return { fase: { de: actual.fase, a: fase }, mwh: { de: actual.mwh, a: mwh }, cambia: fase !== actual.fase || mwh !== actual.mwh };
+}

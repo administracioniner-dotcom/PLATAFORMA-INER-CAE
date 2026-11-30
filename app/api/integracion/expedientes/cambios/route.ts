@@ -1,0 +1,83 @@
+import { createServiceClient } from "@/lib/supabase/server";
+import { MAX_CUERPO, ORIGEN_APP, calcularCambio, claveConfigurada, claveValida, extraerCambios, validarCambio } from "@/lib/integracion";
+
+export const dynamic = "force-dynamic";
+
+const json = (cuerpo: unknown, estado = 200) =>
+  Response.json(cuerpo, { status: estado, headers: { "Cache-Control": "no-store" } });
+
+type Resultado = {
+  origenId: string | null;
+  resultado: "se_actualizaria" | "sin_cambios" | "aun_no_existe" | "rechazado";
+  fase?: { de: number; a: number };
+  mwh?: { de: number | null; a: number | null };
+  errores?: string[];
+};
+
+/**
+ * Cambios posteriores de un expediente que ya es cliente de la plataforma: solo la fase y los MWh.
+ *
+ * SOLO SIMULACIÓN (como la ruta de creación): responde qué cambiaría, sin escribir nada en la base de datos. La escritura
+ * llegará en su propio paso y usará la función integracion_actualizar_cliente_directo.
+ *
+ * Reglas: la fase solo avanza (nunca retrocede, para no pisar lo que alguien haya movido a mano) y los MWh se sustituyen
+ * cuando llega uno nuevo. Un expediente que todavía no se ha creado en la plataforma responde «aun_no_existe» y se ignora.
+ */
+export async function POST(req: Request) {
+  if (!claveConfigurada(process.env.INTEGRACION_SECRETO)) return json({ error: "Entrada no configurada." }, 503);
+  if (!claveValida(req.headers.get("authorization"), process.env.INTEGRACION_SECRETO)) return json({ error: "No autorizado." }, 401);
+
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_CUERPO) return json({ error: "Petición demasiado grande." }, 413);
+  let cuerpo: unknown;
+  try {
+    const texto = await req.text();
+    if (texto.length > MAX_CUERPO) return json({ error: "Petición demasiado grande." }, 413);
+    cuerpo = JSON.parse(texto);
+  } catch {
+    return json({ error: "El cuerpo no es JSON válido." }, 400);
+  }
+  const lote = extraerCambios(cuerpo);
+  if (!lote.ok) return json({ error: lote.error }, lote.estado);
+
+  const validados = lote.items.map(validarCambio);
+  const ids = [...new Set(validados.flatMap((v) => (v.ok ? [v.valor.origenId] : [])))];
+
+  // Solo lecturas: a qué cliente corresponde cada expediente y cómo está hoy.
+  const clientePorOrigen = new Map<string, string>();
+  const estado = new Map<string, { fase: number; mwh: number | null }>();
+  try {
+    if (ids.length) {
+      const supabase = createServiceClient();
+      const { data: origenes, error } = await supabase
+        .from("integracion_origenes").select("origen_id,cliente_directo_id").eq("origen_app", ORIGEN_APP).in("origen_id", ids);
+      if (error) throw error;
+      for (const o of origenes ?? []) clientePorOrigen.set(o.origen_id, o.cliente_directo_id);
+      const clienteIds = [...new Set(clientePorOrigen.values())];
+      if (clienteIds.length) {
+        const { data: clientes, error: e2 } = await supabase.from("clientes_directos").select("id,fase,mwh").in("id", clienteIds);
+        if (e2) throw e2;
+        for (const c of clientes ?? []) estado.set(c.id, { fase: Number(c.fase), mwh: c.mwh == null ? null : Number(c.mwh) });
+      }
+    }
+  } catch (e) {
+    console.error("integracion/expedientes/cambios", e);
+    return json({ error: "No se pudo comprobar con la base de datos." }, 502);
+  }
+
+  const resultados: Resultado[] = validados.map((v) => {
+    if (!v.ok) return { origenId: v.origenId, resultado: "rechazado", errores: v.errores };
+    const clienteId = clientePorOrigen.get(v.valor.origenId);
+    const actual = clienteId ? estado.get(clienteId) : undefined;
+    if (!actual) return { origenId: v.valor.origenId, resultado: "aun_no_existe" };
+    const r = calcularCambio(actual, v.valor);
+    return { origenId: v.valor.origenId, resultado: r.cambia ? "se_actualizaria" : "sin_cambios", fase: r.fase, mwh: r.mwh };
+  });
+
+  const cuenta = (r: Resultado["resultado"]) => resultados.filter((x) => x.resultado === r).length;
+  return json({
+    simulacion: true,
+    nota: "No se ha escrito nada en la base de datos.",
+    resumen: { recibidos: resultados.length, seActualizarian: cuenta("se_actualizaria"), sinCambios: cuenta("sin_cambios"), aunNoExisten: cuenta("aun_no_existe"), rechazados: cuenta("rechazado") },
+    resultados,
+  });
+}
