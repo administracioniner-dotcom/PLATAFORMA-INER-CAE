@@ -5,6 +5,10 @@ export const VALOR_MWH = 100; // Precio habitual: 100 €/MWh. Cada cliente pued
 /** Comisión del colaborador por un cliente: MWh × precio del cliente × % del colaborador. Solo para vistas de equipo. */
 export const comisionDe = (c: { mwh: number | null; pct: number; precio_mwh?: number | null }) =>
   ((c.mwh ?? 0) * (c.precio_mwh ?? VALOR_MWH) * c.pct) / 100;
+/** Importe total de los CAE de un cliente: MWh × precio por MWh. */
+export const importeDe = (c: { mwh: number | null; precio_mwh?: number | null }) => (c.mwh ?? 0) * (c.precio_mwh ?? VALOR_MWH);
+/** Lo que INER paga al cliente final: el importe menos la comisión del colaborador. */
+export const alClienteDe = (c: { mwh: number | null; pct: number; precio_mwh?: number | null }) => importeDe(c) - comisionDe(c);
 export const eur = (n: number | null | undefined) =>
   n == null ? "—" : new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", useGrouping: "always" }).format(n);
 /** Euros sin decimales, para cifras grandes de indicadores. */

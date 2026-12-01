@@ -10,6 +10,8 @@ export type DatosTarjeta = {
   pago: "none" | "requested" | "paid"; solicitado_at: string | null; pagado_at: string | null;
   /** Calculada en el servidor: el precio por MWh no viaja al navegador. */
   comision: number;
+  importe: number;
+  alCliente: number;
 };
 
 function Insignia({ c }: { c: DatosTarjeta }) {
@@ -31,8 +33,15 @@ export function TarjetaCliente({ c, puedeEliminar = false }: { c: DatosTarjeta; 
       <p className="mt-1 text-xs text-muted">
         {c.mwh == null
           ? <span className="font-semibold text-sun-700">Sin MWh todavía</span>
-          : <><span className="font-mono">{num(c.mwh)} MWh · {num(c.pct)} %{c.precio_mwh !== VALOR_MWH ? ` · ${num(c.precio_mwh)} €/MWh` : ""}</span> · Comisión <span className="num text-sm text-ink">{eur(c.comision)}</span></>}
+          : <><span className="font-mono">{num(c.mwh)} MWh · {num(c.pct)} %{c.precio_mwh !== VALOR_MWH ? ` · ${num(c.precio_mwh)} €/MWh` : ""}</span></>}
       </p>
+      {c.mwh != null && (
+        <dl className="mt-1.5 grid grid-cols-3 gap-1 rounded-lg bg-soft px-2 py-1.5 text-center">
+          <div><dt className="text-[10.5px] uppercase tracking-[.03em] text-muted">Importe</dt><dd className="num text-[13px] text-ink">{eur(c.importe)}</dd></div>
+          <div><dt className="text-[10.5px] uppercase tracking-[.03em] text-muted">Al cliente</dt><dd className="num text-[13px] text-ink">{eur(c.alCliente)}</dd></div>
+          <div><dt className="text-[10.5px] uppercase tracking-[.03em] text-muted">Comisión</dt><dd className="num text-[13px] text-ink">{eur(c.comision)}</dd></div>
+        </dl>
+      )}
 
       {abierta && (
         <div className="mt-2.5 space-y-2 rounded-lg bg-soft p-2.5">

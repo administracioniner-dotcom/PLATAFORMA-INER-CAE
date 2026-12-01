@@ -6,12 +6,12 @@ import { Vacio } from "@/components/Ilustraciones";
 import { FASES, FASE_COLOR, cx, eur, eur0 } from "@/lib/utils";
 import type { Profile } from "@/lib/types";
 
-export type FilaColab = { p: Profile; n: number; pendientes: number; porCobrar: number; valor: number; porFase: number[] };
+export type FilaColab = { p: Profile; n: number; pendientes: number; porCobrar: number; aClientes: number; valor: number; porFase: number[] };
 
 const FILTROS = [["todos", "Todos"], ["pendientes", "Con pagos solicitados"], ["invitados", "Aún no han entrado"]] as const;
 
 export function ListaColaboradores({ filas, tot, conteos, q, f, esAdmin, meses, avances }: {
-  filas: FilaColab[]; tot: { n: number; pend: number; valor: number; porCobrar: number }; conteos: number[]; q: string; f: string; esAdmin: boolean;
+  filas: FilaColab[]; tot: { n: number; pend: number; valor: number; porCobrar: number; aClientes: number }; conteos: number[]; q: string; f: string; esAdmin: boolean;
   meses: string[]; avances: number[][];
 }) {
   return (
@@ -40,6 +40,7 @@ export function ListaColaboradores({ filas, tot, conteos, q, f, esAdmin, meses, 
       <KpiFila items={[
         { etiqueta: "Clientes activos", valor: String(tot.n) },
         { tono: "sun", etiqueta: "Pagos solicitados", valor: String(tot.pend) },
+        { tono: "batt", etiqueta: "Por pagar a clientes", valor: eur0(tot.aClientes), nota: "Con CAE expedido, sin pagar" },
         { tono: "net", etiqueta: "Valor CAE en curso", valor: eur0(tot.valor) },
       ]} />
 

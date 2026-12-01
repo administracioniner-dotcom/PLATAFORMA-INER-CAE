@@ -8,7 +8,7 @@ import { TarjetaCliente } from "@/components/TarjetaCliente";
 import { FormAviso } from "@/components/FormAviso";
 import { FormEstado } from "@/components/FormEstado";
 import { Submit } from "@/components/Submit";
-import { FASES, FASE_COLOR, claveMes, comisionDe, eur, eur0, fecha, num, ultimosMeses, FASE_FINAL } from "@/lib/utils";
+import { FASES, FASE_COLOR, alClienteDe, importeDe, claveMes, comisionDe, eur, eur0, fecha, num, ultimosMeses, FASE_FINAL } from "@/lib/utils";
 import type { ClienteStaff, Profile } from "@/lib/types";
 
 export function TableroCliente({ col, clientes, verArchivados, esAdmin }: { col: Profile; clientes: ClienteStaff[]; verArchivados: boolean; esAdmin: boolean }) {
@@ -22,6 +22,9 @@ export function TableroCliente({ col, clientes, verArchivados, esAdmin }: { col:
   const solicitados = porPagar.filter((c) => c.pago === "requested");
   const enTramitacion = clientes.filter((c) => c.fase < FASE_FINAL);
   const suma = (cs: ClienteStaff[]) => cs.reduce((a, c) => a + comision(c), 0);
+  const sumaCliente = (cs: ClienteStaff[]) => cs.reduce((a, c) => a + alClienteDe(c), 0);
+  const sinMwh = (cs: ClienteStaff[]) => cs.filter((c) => c.mwh == null).length;
+  const avisoMwh = (cs: ClienteStaff[]) => (sinMwh(cs) ? ` · ${sinMwh(cs)} sin MWh (no suma)` : "");
   const meses = ultimosMeses(6);
   const porMes = meses.map((m) => suma(pagados.filter((c) => claveMes(c.pagado_at) === m.clave)));
   return (
@@ -82,13 +85,19 @@ export function TableroCliente({ col, clientes, verArchivados, esAdmin }: { col:
         <dl className="tarjeta grid grid-cols-2 divide-x divide-line lg:grid-cols-1 lg:divide-x-0 lg:divide-y">
           <div className="flex flex-col justify-center px-5 py-3">
             <dt className="etiqueta">Pendiente de pagar</dt>
-            <dd className="num text-2xl text-sun-700">{eur(suma(porPagar))}</dd>
-            <p className="text-xs text-muted">{porPagar.length} cliente{porPagar.length === 1 ? "" : "s"} con CAE expedido · {solicitados.length} con pago solicitado</p>
+            <dd className="mt-0.5 space-y-0.5">
+              <p className="flex items-baseline justify-between gap-3"><span className="text-xs text-muted">A los clientes</span><span className="num text-xl text-sun-700">{eur(sumaCliente(porPagar))}</span></p>
+              <p className="flex items-baseline justify-between gap-3"><span className="text-xs text-muted">Comisión del colaborador</span><span className="num text-xl text-sun-700">{eur(suma(porPagar))}</span></p>
+            </dd>
+            <p className="text-xs text-muted">{porPagar.length} cliente{porPagar.length === 1 ? "" : "s"} con CAE expedido · {solicitados.length} con pago solicitado{avisoMwh(porPagar)}</p>
           </div>
           <div className="flex flex-col justify-center px-5 py-3">
             <dt className="etiqueta">En tramitación</dt>
-            <dd className="num text-2xl text-net-700">{eur(suma(enTramitacion))}</dd>
-            <p className="text-xs text-muted">{enTramitacion.length} cliente{enTramitacion.length === 1 ? "" : "s"} sin CAE expedido</p>
+            <dd className="mt-0.5 space-y-0.5">
+              <p className="flex items-baseline justify-between gap-3"><span className="text-xs text-muted">A los clientes</span><span className="num text-xl text-net-700">{eur(sumaCliente(enTramitacion))}</span></p>
+              <p className="flex items-baseline justify-between gap-3"><span className="text-xs text-muted">Comisión del colaborador</span><span className="num text-xl text-net-700">{eur(suma(enTramitacion))}</span></p>
+            </dd>
+            <p className="text-xs text-muted">{enTramitacion.length} cliente{enTramitacion.length === 1 ? "" : "s"} sin CAE expedido{avisoMwh(enTramitacion)}</p>
           </div>
         </dl>
         {!verArchivados && (
@@ -140,7 +149,7 @@ export function TableroCliente({ col, clientes, verArchivados, esAdmin }: { col:
                 </h2>
                 <ul className="grid content-start gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(16rem,1fr))] lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
                   {enFase.map((c) => (
-                    <TarjetaCliente key={c.id} puedeEliminar={esAdmin} c={{ id: c.id, nombre: c.nombre, fase: c.fase, mwh: c.mwh, pct: c.pct, precio_mwh: c.precio_mwh, pago: c.pago, solicitado_at: c.solicitado_at, pagado_at: c.pagado_at, comision: comision(c) }} />
+                    <TarjetaCliente key={c.id} puedeEliminar={esAdmin} c={{ id: c.id, nombre: c.nombre, fase: c.fase, mwh: c.mwh, pct: c.pct, precio_mwh: c.precio_mwh, pago: c.pago, solicitado_at: c.solicitado_at, pagado_at: c.pagado_at, comision: comision(c), importe: importeDe(c), alCliente: alClienteDe(c) }} />
                   ))}
                 </ul>
               </section>
