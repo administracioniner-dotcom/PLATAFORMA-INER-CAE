@@ -46,14 +46,15 @@ function Linea({ c, fechas }: { c: ClienteColab; fechas: (string | null)[] }) {
   );
 }
 
-function Cobro({ c }: { c: ClienteColab }) {
+function Cobro({ c, soloLectura = false }: { c: ClienteColab; soloLectura?: boolean }) {
   if (c.pago === "paid") return <span className="inline-block rounded-full bg-batt-50 px-3 py-1 text-xs font-bold text-batt-700">Pagado · {fecha(c.pagado_at)}</span>;
   if (c.pago === "requested") return <span className="inline-block rounded-full bg-sun-50 px-3 py-1 text-xs font-bold text-sun-700">Pago solicitado</span>;
+  if (c.fase === FASE_FINAL && soloLectura) return <span className="text-xs text-muted">Pago sin solicitar</span>;
   if (c.fase === FASE_FINAL) return <FormAviso action={solicitarPago}><input type="hidden" name="id" value={c.id} /><Submit className="btn-primary !py-1.5" pendiente="Solicitando…">Solicitar pago</Submit></FormAviso>;
   return <span className="text-xs text-muted">Podrás solicitarlo cuando se expida el CAE</span>;
 }
 
-export function TablaClientes({ clientes, vacio, fechas = {} }: { clientes: ClienteColab[]; vacio: string; fechas?: Record<string, (string | null)[]> }) {
+export function TablaClientes({ clientes, vacio, fechas = {}, soloLectura = false }: { clientes: ClienteColab[]; vacio: string; fechas?: Record<string, (string | null)[]>; soloLectura?: boolean }) {
   const [q, setQ] = useState("");
   const [orden, setOrden] = useState<Orden>("reciente");
   const [filtro, setFiltro] = useState<Filtro>("todos");
@@ -123,7 +124,7 @@ export function TablaClientes({ clientes, vacio, fechas = {} }: { clientes: Clie
                     <td className="py-3 lg:py-2 text-right font-mono tabular-nums">{num(c.mwh)}</td>
                     <td className="py-3 lg:py-2 text-right font-mono tabular-nums">{num(c.pct)} %</td>
                     <td className="py-3 lg:py-2 text-right font-mono font-bold tabular-nums">{eur(c.comision)}</td>
-                    <td className="py-3 pl-8 lg:py-2"><Cobro c={c} /></td>
+                    <td className="py-3 pl-8 lg:py-2"><Cobro c={c} soloLectura={soloLectura} /></td>
                   </tr>
                   {abierto === c.id && (
                     <tr id={`rec-${c.id}`} className="bg-soft/60"><td colSpan={6} className="px-6 py-4"><Linea c={c} fechas={fechas[c.id] ?? []} /></td></tr>
@@ -141,7 +142,7 @@ export function TablaClientes({ clientes, vacio, fechas = {} }: { clientes: Clie
                 </div>
                 <div className="mt-3"><Recorrido fase={c.fase} /></div>
                 <p className="mt-2 font-mono text-xs text-muted">{num(c.mwh)} MWh · tu {num(c.pct)} %</p>
-                <div className="mt-3"><Cobro c={c} /></div>
+                <div className="mt-3"><Cobro c={c} soloLectura={soloLectura} /></div>
                 <button type="button" onClick={() => setAbierto(abierto === c.id ? null : c.id)} aria-expanded={abierto === c.id} className="mt-3 text-xs font-semibold text-net-700 underline underline-offset-2">
                   {abierto === c.id ? "Ocultar recorrido" : "Ver recorrido"}
                 </button>

@@ -1,9 +1,10 @@
 "use server";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
-import { getSessionProfile } from "@/lib/auth";
+import { VER_COMO_COOKIE, getSessionProfile } from "@/lib/auth";
 import { avisarMensajeNuevo } from "@/lib/avisos";
 import { FASE_FINAL } from "@/lib/utils";
 import { MENSAJE_BLOQUEO, ipDelCliente, limpiarFallos, loginBloqueado, registrarFallo } from "@/lib/intentos";
@@ -61,6 +62,11 @@ export async function iniciarSesion(_: Estado, fd: FormData): Promise<Estado> {
     await supabase.auth.signOut();
     return { error: "Tu cuenta no está activa. Contacta con INER." };
   }
+  // Un administrador entra al portal por el que llamó: en el de colaboradores o clientes elige a quién ver (solo lectura).
+  if (profile.rol === "admin") {
+    const portal = texto(fd, "portal");
+    redirect(portal === "colaborador" || portal === "cliente" ? `/ver-como?portal=${portal}` : "/equipo");
+  }
   redirect(profile.rol === "colaborador" ? "/" : profile.rol === "cliente" ? "/cliente" : "/equipo");
 }
 
@@ -68,6 +74,28 @@ export async function cerrarSesion() {
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/login");
+}
+
+/* ---------- «Ver como» (solo administradores, solo lectura) ---------- */
+/** Elige a qué colaborador o cliente quiere ver el administrador. Queda registrado en el registro de auditoría. */
+export async function verComo(fd: FormData): Promise<void> {
+  const s = await getSessionProfile();
+  if (!s.user || s.profile?.rol !== "admin") redirect("/equipo/login");
+  const tipo = texto(fd, "tipo");
+  const id = texto(fd, "id");
+  if ((tipo !== "colaborador" && tipo !== "cliente") || !esUuid(id)) redirect("/ver-como");
+  const existe = tipo === "colaborador"
+    ? (await s.supabase.from("profiles").select("id").eq("id", id).eq("rol", "colaborador").maybeSingle()).data
+    : (await s.supabase.from("clientes_directos").select("id").eq("id", id).maybeSingle()).data;
+  if (!existe) redirect(`/ver-como?portal=${tipo}`);
+  (await cookies()).set(VER_COMO_COOKIE, `${tipo}:${id}`, { httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 8 });
+  await auditar(s.user.id, "VER_COMO", id, { tipo });
+  redirect(tipo === "colaborador" ? "/" : "/cliente");
+}
+
+export async function dejarDeVerComo(): Promise<void> {
+  (await cookies()).delete(VER_COMO_COOKIE);
+  redirect("/equipo");
 }
 
 /* ---------- Colaborador ---------- */

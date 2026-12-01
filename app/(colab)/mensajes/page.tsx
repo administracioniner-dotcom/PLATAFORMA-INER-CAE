@@ -16,10 +16,10 @@ const SUGERENCIAS: Sugerencia[] = [
 
 export default async function Mensajes({ searchParams }: { searchParams: Promise<{ hilo?: string }> }) {
   const { hilo } = await searchParams;
-  const { supabase, user } = await requireColaborador();
+  const { supabase, user, viendoComo } = await requireColaborador();
   const [{ data: ms }, { data: cs }] = await Promise.all([
     supabase.from("mensajes").select("*").eq("colaborador_id", user!.id).order("fecha", { ascending: false }).limit(500),
-    supabase.from("mis_clientes").select("id,nombre,fase,pago,comision"),
+    supabase.from("mis_clientes").select("id,nombre,fase,pago,comision").eq("colaborador_id", user!.id),
   ]);
   const mensajes = (ms ?? []) as Mensaje[];
   const clientes = (cs ?? []) as { id: string; nombre: string; fase: number; pago: "none" | "requested" | "paid"; comision: number | null }[];
@@ -48,7 +48,7 @@ export default async function Mensajes({ searchParams }: { searchParams: Promise
         </div>
         <div className={cx("min-h-0 md:block", vista === "lista" ? "hidden" : "block")}>
           <Conversacion
-            clienteId={actual.clienteId} colaboradorId={user!.id} yo="colaborador" mensajes={hiloActual}
+            clienteId={actual.clienteId} colaboradorId={user!.id} yo="colaborador" mensajes={hiloActual} soloLectura={viendoComo}
             otro={{ nombre: "INER", iniciales: "IN", color: "#021037" }}
             sugerencias={SUGERENCIAS} placeholder="Escribe un mensaje a INER"
             vacio={actual.clienteId ? "Todavía no hay mensajes sobre este cliente. Escribe el primero." : "Todavía no hay mensajes aquí. Escribe el primero."}
