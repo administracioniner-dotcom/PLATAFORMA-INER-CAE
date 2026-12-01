@@ -46,7 +46,7 @@ export async function POST(req: Request) {
   const ids = [...new Set(validados.flatMap((v) => (v.ok ? [v.valor.origenId] : [])))];
 
   // Solo lecturas: a qué cliente corresponde cada expediente y cómo está hoy.
-  const clientePorOrigen = new Map<string, string>();
+  const clientePorOrigen = new Map<string, { id: string; destino: "mis_clientes" | "cliente_de_colaborador" }>();
   const estado = new Map<string, { fase: number; mwh: number | null; precioMwh: number | null }>();
   try {
     if (ids.length) {
@@ -54,10 +54,15 @@ export async function POST(req: Request) {
       const { data: origenes, error } = await supabase
         .from("integracion_origenes").select("origen_id,cliente_directo_id").eq("origen_app", ORIGEN_APP).in("origen_id", ids);
       if (error) throw error;
-      for (const o of origenes ?? []) clientePorOrigen.set(o.origen_id, o.cliente_directo_id);
-      const clienteIds = [...new Set(clientePorOrigen.values())];
-      if (clienteIds.length) {
-        const { data: clientes, error: e2 } = await supabase.from("clientes_directos").select("id,fase,mwh,precio_mwh").in("id", clienteIds);
+      for (const o of origenes ?? []) clientePorOrigen.set(o.origen_id, { id: o.cliente_directo_id, destino: "mis_clientes" });
+      const { data: origenesC, error: eo } = await supabase
+        .from("integracion_origenes_colaborador").select("origen_id,cliente_id").eq("origen_app", ORIGEN_APP).in("origen_id", ids);
+      if (eo) throw eo;
+      for (const o of origenesC ?? []) if (!clientePorOrigen.has(o.origen_id)) clientePorOrigen.set(o.origen_id, { id: o.cliente_id, destino: "cliente_de_colaborador" });
+      for (const [tabla, destino] of [["clientes_directos", "mis_clientes"], ["clientes", "cliente_de_colaborador"]] as const) {
+        const clienteIds = [...new Set([...clientePorOrigen.values()].filter((c) => c.destino === destino).map((c) => c.id))];
+        if (!clienteIds.length) continue;
+        const { data: clientes, error: e2 } = await supabase.from(tabla).select("id,fase,mwh,precio_mwh").in("id", clienteIds);
         if (e2) throw e2;
         for (const c of clientes ?? []) estado.set(c.id, { fase: Number(c.fase), mwh: c.mwh == null ? null : Number(c.mwh), precioMwh: c.precio_mwh == null ? null : Number(c.precio_mwh) });
       }
@@ -69,7 +74,7 @@ export async function POST(req: Request) {
 
   const resultados: Resultado[] = validados.map((v) => {
     if (!v.ok) return { origenId: v.origenId, resultado: "rechazado", errores: v.errores };
-    const clienteId = clientePorOrigen.get(v.valor.origenId);
+    const clienteId = clientePorOrigen.get(v.valor.origenId)?.id;
     const actual = clienteId ? estado.get(clienteId) : undefined;
     if (!actual) return { origenId: v.valor.origenId, resultado: "aun_no_existe" };
     const r = calcularCambio(actual, v.valor);
@@ -82,7 +87,8 @@ export async function POST(req: Request) {
     for (const r of resultados) {
       if (r.resultado !== "se_actualizaria" || !r.origenId) continue;
       const c = porId.get(r.origenId)!;
-      const { error } = await supabase.rpc("integracion_actualizar_cliente_directo", {
+      const funcion = clientePorOrigen.get(r.origenId)?.destino === "cliente_de_colaborador" ? "integracion_actualizar_cliente_colaborador" : "integracion_actualizar_cliente_directo";
+      const { error } = await supabase.rpc(funcion, {
         p_origen_app: ORIGEN_APP, p_origen_id: c.origenId, p_fase: c.fase, p_mwh: c.mwh, p_precio_mwh: c.precioMwh,
       });
       if (error) { console.error("integracion/expedientes/cambios", c.origenId, error.message); r.resultado = "error"; r.errores = ["No se pudo actualizar el cliente."]; continue; }

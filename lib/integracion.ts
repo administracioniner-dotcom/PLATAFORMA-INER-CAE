@@ -11,6 +11,7 @@ export const MAX_MWH = 1_000_000;
 /** Tope del precio por MWh: el mismo que la restricción de la tabla clientes_directos. */
 export const MAX_PRECIO = 100_000;
 export const MAX_NUMERO = 60;
+export const MAX_COLABORADOR = 80;
 /** Expedientes que se aceptan en una sola llamada. */
 export const MAX_LOTE = 50;
 /** Tamaño máximo del cuerpo de la petición, en bytes. */
@@ -49,6 +50,8 @@ export type EntradaExpediente = {
   ficha: string;
   /** Solo si el expediente tiene colaborador; si no, es un cliente directo de INER («Mis clientes»). */
   colaboradorId: string | null;
+  /** Nombre del colaborador (Expedientes solo conoce el nombre). La plataforma lo busca entre sus colaboradores activos. */
+  colaborador: string | null;
   /** Fase en la que nace el cliente: 0 «Cálculo de CAEs» … 5 «CAE expedido». Por defecto 0. */
   fase: number;
 };
@@ -101,6 +104,13 @@ export function validarExpediente(x: unknown): Validacion {
     else colaboradorId = o.colaboradorId.toLowerCase();
   }
 
+  let colaborador: string | null = null;
+  if (o.colaborador !== undefined && o.colaborador !== null && o.colaborador !== "") {
+    const c = limpio(o.colaborador);
+    if (!c || c.length > MAX_COLABORADOR) errores.push(`colaborador: hasta ${MAX_COLABORADOR} caracteres.`);
+    else colaborador = c;
+  }
+
   let fase = 0;
   if (o.fase !== undefined && o.fase !== null) {
     if (typeof o.fase !== "number" || !Number.isInteger(o.fase) || o.fase < 0 || o.fase > 5) errores.push("fase: un número entero entre 0 y 5.");
@@ -108,7 +118,7 @@ export function validarExpediente(x: unknown): Validacion {
   }
 
   if (errores.length) return { ok: false, origenId, errores };
-  return { ok: true, valor: { origenId: origenId as string, nombre, numero, mwh, precioMwh, ficha, colaboradorId, fase } };
+  return { ok: true, valor: { origenId: origenId as string, nombre, numero, mwh, precioMwh, ficha, colaboradorId, colaborador, fase } };
 }
 
 /** Comprueba la forma del cuerpo: { expedientes: [...] } con entre 1 y MAX_LOTE elementos. */
