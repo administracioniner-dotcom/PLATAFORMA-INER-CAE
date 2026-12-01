@@ -30,6 +30,7 @@ export function LoginForm({ equipo = false, cliente = false }: { equipo?: boolea
             <h2 className="text-3xl font-bold tracking-[-0.02em]">{equipo ? "Acceso del equipo" : cliente ? "Accede a tu proyecto" : "Entrar"}</h2>
             <p className="mt-1 text-sm text-muted">{equipo ? "Solo administradores." : cliente ? "Con el correo y la contraseña que te dio INER." : "Con el correo y la contraseña que te dio INER."}</p>
           </div>
+          <input type="hidden" name="portal" value={equipo ? "equipo" : cliente ? "cliente" : "colaborador"} />
           <div>
             <label className="label" htmlFor="email">Correo</label>
             <input id="email" name="email" type="email" autoComplete="email" required className="input" />

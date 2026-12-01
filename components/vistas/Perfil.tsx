@@ -6,8 +6,8 @@ import { InputContrasena } from "@/components/InputContrasena";
 import { Submit } from "@/components/Submit";
 import { fecha } from "@/lib/utils";
 
-export function Perfil({ nombre, email, rol, desde, datos, puedeEditarNombre }: {
-  nombre: string | null; email: string; rol: string; desde: string; puedeEditarNombre: boolean; datos?: { etiqueta: string; valor: string; tono?: "ink" | "batt" | "net" }[];
+export function Perfil({ nombre, email, rol, desde, datos, puedeEditarNombre, soloLectura = false }: {
+  nombre: string | null; email: string; rol: string; desde: string; puedeEditarNombre: boolean; datos?: { etiqueta: string; valor: string; tono?: "ink" | "batt" | "net" }[]; soloLectura?: boolean;
 }) {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -29,7 +29,7 @@ export function Perfil({ nombre, email, rol, desde, datos, puedeEditarNombre }: 
         </section>
       )}
 
-      {puedeEditarNombre ? (
+      {puedeEditarNombre && !soloLectura ? (
         <FormEstado action={guardarNombre} className="tarjeta space-y-4 p-6">
           <h2 className="text-xl font-bold">Tu nombre</h2>
           <p className="text-sm text-muted">Es el que se muestra en el portal y en los mensajes.</p>
@@ -47,6 +47,9 @@ export function Perfil({ nombre, email, rol, desde, datos, puedeEditarNombre }: 
         </section>
       )}
 
+      {soloLectura ? (
+        <p className="rounded-xl bg-soft p-4 text-sm text-muted">Vista de solo lectura: el cambio de contraseña no aparece porque no es tu cuenta.</p>
+      ) : (
       <FormEstado action={cambiarMiContrasena} className="tarjeta space-y-4 p-6">
         <h2 className="text-xl font-bold">Cambiar contraseña</h2>
         <p className="text-sm text-muted">Escribe la actual y elige una nueva de al menos 10 caracteres.</p>
@@ -58,6 +61,7 @@ export function Perfil({ nombre, email, rol, desde, datos, puedeEditarNombre }: 
         <Submit className="btn-primary" pendiente="Cambiando…">Cambiar contraseña</Submit>
         <p className="text-xs text-muted">Si no recuerdas la actual, pide a INER que te asigne una nueva.</p>
       </FormEstado>
+      )}
     </div>
   );
 }

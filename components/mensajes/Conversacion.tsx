@@ -96,9 +96,9 @@ function LineaTiempo({ mensajes, yo, otro }: { mensajes: Mensaje[]; yo: "colabor
 }
 
 /** Cabecera + mensajes + caja de escribir de una conversación. `mensajes` va de más antiguo a más reciente. */
-export function Conversacion({ cabecera, extra, mensajes, colaboradorId, clienteId, yo, otro, sugerencias, rotulo, placeholder, vacio }: {
+export function Conversacion({ cabecera, extra, mensajes, colaboradorId, clienteId, yo, otro, sugerencias, rotulo, placeholder, vacio, soloLectura = false }: {
   cabecera: React.ReactNode; extra?: React.ReactNode; mensajes: Mensaje[]; colaboradorId: string; clienteId: string | null;
-  yo: "colaborador" | "delegado"; otro: Otro; sugerencias?: Sugerencia[]; rotulo?: string; placeholder: string; vacio: string;
+  yo: "colaborador" | "delegado"; otro: Otro; sugerencias?: Sugerencia[]; rotulo?: string; placeholder: string; vacio: string; soloLectura?: boolean;
 }) {
   const clave = `${colaboradorId}:${clienteId ?? "general"}`;
   const ultimo = mensajes[mensajes.length - 1];
@@ -107,14 +107,16 @@ export function Conversacion({ cabecera, extra, mensajes, colaboradorId, cliente
     <div className="flex h-full min-h-0 flex-col bg-soft">
       {cabecera}
       {extra}
-      <MarcarLeidos colaboradorId={colaboradorId} clienteId={clienteId} pendientes={pendientes} />
+      {!soloLectura && <MarcarLeidos colaboradorId={colaboradorId} clienteId={clienteId} pendientes={pendientes} />}
       {yo === "delegado" && <PresenciaEquipo colaboradorId={colaboradorId} />}
       <FlujoMensajes clave={clave} ultimoId={ultimo?.id ?? null} ultimoMio={ultimo ? ultimo.remitente === yo : false}>
         {mensajes.length === 0
           ? <p className="mx-auto mt-16 max-w-xs text-center text-sm text-muted">{vacio}</p>
           : <LineaTiempo mensajes={mensajes} yo={yo} otro={otro} />}
       </FlujoMensajes>
-      <Compositor key={clave} colaboradorId={colaboradorId} clienteId={clienteId} sugerencias={sugerencias} rotulo={rotulo} placeholder={placeholder} />
+      {soloLectura
+        ? <p className="border-t border-line bg-panel px-4 py-3 text-center text-sm text-muted">Vista de solo lectura: no se puede escribir ni marcar mensajes como leídos.</p>
+        : <Compositor key={clave} colaboradorId={colaboradorId} clienteId={clienteId} sugerencias={sugerencias} rotulo={rotulo} placeholder={placeholder} />}
     </div>
   );
 }

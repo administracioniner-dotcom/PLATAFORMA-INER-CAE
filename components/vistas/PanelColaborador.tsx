@@ -21,7 +21,7 @@ function hace(f: string) {
 
 type Novedad = { clave: string; cuando: string; tono: "ok" | "na" | "net"; texto: React.ReactNode };
 
-export function PanelColaborador({ nombre, clientes, verArchivados, sinLeer = 0, historial = [] }: { nombre: string; clientes: ClienteColab[]; verArchivados: boolean; sinLeer?: number; historial?: Cambio[] }) {
+export function PanelColaborador({ nombre, clientes, verArchivados, sinLeer = 0, historial = [], soloLectura = false }: { soloLectura?: boolean; nombre: string; clientes: ClienteColab[]; verArchivados: boolean; sinLeer?: number; historial?: Cambio[] }) {
   const activos = clientes.filter((c) => !c.archivado_at);
   const nArchivados = clientes.length - activos.length;
   const lista = verArchivados ? clientes.filter((c) => c.archivado_at) : activos;
@@ -96,10 +96,12 @@ export function PanelColaborador({ nombre, clientes, verArchivados, sinLeer = 0,
                 <p className={rotulo}>Lo siguiente para ti</p>
                 <p className="truncate font-bold">{primero.nombre}: CAE expedido</p>
               </div>
-              <FormAviso action={solicitarPago}>
-                <input type="hidden" name="id" value={primero.id} />
-                <Submit className="latido !bg-white !text-ink hover:!bg-[#FFD9C2]" pendiente="Solicitando…">Solicitar pago{primero.comision != null ? ` · ${eur0(primero.comision)}` : ""}</Submit>
-              </FormAviso>
+              {soloLectura
+                ? <span className="text-sm text-white/75">Pago sin solicitar{primero.comision != null ? ` · ${eur0(primero.comision)}` : ""}</span>
+                : <FormAviso action={solicitarPago}>
+                    <input type="hidden" name="id" value={primero.id} />
+                    <Submit className="latido !bg-white !text-ink hover:!bg-[#FFD9C2]" pendiente="Solicitando…">Solicitar pago{primero.comision != null ? ` · ${eur0(primero.comision)}` : ""}</Submit>
+                  </FormAviso>}
             </div>
           ) : sinLeer > 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-white/15 bg-white/[.08] p-3.5">
@@ -171,7 +173,7 @@ export function PanelColaborador({ nombre, clientes, verArchivados, sinLeer = 0,
           </div>
           {lista.length === 0 && !verArchivados
             ? <Vacio icono="sol" titulo="Aún no tienes clientes" texto="INER los dará de alta por ti. En cuanto aparezca el primero, podrás seguir su fase y tu comisión desde aquí." />
-            : <TablaClientes clientes={lista} fechas={fechas} vacio="No hay clientes archivados." />}
+            : <TablaClientes clientes={lista} fechas={fechas} vacio="No hay clientes archivados." soloLectura={soloLectura} />}
         </section>
       </div>
     </div>
