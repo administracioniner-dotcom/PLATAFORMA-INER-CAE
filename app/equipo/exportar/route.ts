@@ -18,11 +18,13 @@ export async function GET() {
     supabase.from("clientes").select("*").order("created_at"),
   ]);
   const colab = new Map(((ps ?? []) as Profile[]).map((p) => [p.id, p]));
-  const filas = [["Colaborador", "Correo", "Cliente", "Fase", "MWh", "Precio (€/MWh)", "% colaborador", "Comisión (€)", "Pago", "Alta", "Archivado"]];
+  const filas = [["Colaborador", "Correo", "Cliente", "Fase", "MWh", "Precio (€/MWh)", "% colaborador", "Importe total (€)", "A pagar al cliente (€)", "Comisión (€)", "Pago", "Alta", "Archivado"]];
   for (const c of (cs ?? []) as ClienteStaff[]) {
     const p = colab.get(c.colaborador_id);
+    const importe = c.mwh == null ? null : Math.round(c.mwh * c.precio_mwh * 100) / 100;
     const comision = c.mwh == null ? null : Math.round(c.mwh * c.precio_mwh * c.pct) / 100;
-    filas.push([p?.nombre ?? "", p?.email ?? "", c.nombre, FASES[c.fase], decimal(c.mwh), decimal(c.precio_mwh), decimal(c.pct), decimal(comision), PAGO[c.pago], dia(c.created_at), dia(c.archivado_at)] as string[]);
+    const alCliente = importe == null || comision == null ? null : Math.round((importe - comision) * 100) / 100;
+    filas.push([p?.nombre ?? "", p?.email ?? "", c.nombre, FASES[c.fase], decimal(c.mwh), decimal(c.precio_mwh), decimal(c.pct), decimal(importe), decimal(alCliente), decimal(comision), PAGO[c.pago], dia(c.created_at), dia(c.archivado_at)] as string[]);
   }
   // BOM + punto y coma: Excel en español lo abre con tildes y columnas bien separadas.
   const csv = "﻿" + filas.map((f) => f.map(celda).join(";")).join("\r\n");

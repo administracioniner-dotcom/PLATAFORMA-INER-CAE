@@ -1,7 +1,7 @@
 import { ListaColaboradores, type FilaColab } from "@/components/vistas/ListaColaboradores";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { requireStaff } from "@/lib/auth";
-import { FASES, claveMes, comisionDe, ultimosMeses, FASE_FINAL } from "@/lib/utils";
+import { FASES, alClienteDe, claveMes, comisionDe, ultimosMeses, FASE_FINAL } from "@/lib/utils";
 import type { ClienteStaff, Profile } from "@/lib/types";
 
 export default async function Colaboradores({ searchParams }: { searchParams: Promise<{ q?: string; f?: string }> }) {
@@ -23,6 +23,7 @@ export default async function Colaboradores({ searchParams }: { searchParams: Pr
       p, n: mios.length,
       pendientes: mios.filter((c) => c.pago === "requested").length,
       porCobrar: mios.filter((c) => c.fase === FASE_FINAL && c.pago !== "paid").reduce((a, c) => a + comision(c), 0),
+      aClientes: mios.filter((c) => c.fase === FASE_FINAL && c.pago !== "paid").reduce((a, c) => a + alClienteDe(c), 0),
       valor: mios.reduce((a, c) => a + (c.mwh ?? 0) * c.precio_mwh, 0),
       porFase: FASES.map((_, i) => i).map((fase) => mios.filter((c) => c.fase === fase).length),
     };
@@ -33,7 +34,7 @@ export default async function Colaboradores({ searchParams }: { searchParams: Pr
     if (f === "invitados") return r.p.estado === "invitado";
     return true;
   });
-  const tot = filas.reduce((a, r) => ({ n: a.n + r.n, pend: a.pend + r.pendientes, valor: a.valor + r.valor, porCobrar: a.porCobrar + r.porCobrar }), { n: 0, pend: 0, valor: 0, porCobrar: 0 });
+  const tot = filas.reduce((a, r) => ({ n: a.n + r.n, pend: a.pend + r.pendientes, valor: a.valor + r.valor, porCobrar: a.porCobrar + r.porCobrar, aClientes: a.aClientes + r.aClientes }), { n: 0, pend: 0, valor: 0, porCobrar: 0, aClientes: 0 });
   const conteos = FASES.map((_, i) => i).map((i) => filas.reduce((a, r) => a + r.porFase[i], 0));
   return (
     <>
