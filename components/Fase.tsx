@@ -74,13 +74,13 @@ export function Kpi({ etiqueta, valor, nota, tono = "ink", accion, compacto = fa
 }
 
 /** Franja de cifras separadas por líneas verticales, como en iner.es. */
-export function KpiFila({ items }: { items: { etiqueta: string; valor: string; nota?: string; tono?: "ink" | "sun" | "batt" | "net" }[] }) {
+export function KpiFila({ items, compacto = false }: { items: { etiqueta: string; valor: string; nota?: string; tono?: "ink" | "sun" | "batt" | "net" }[]; compacto?: boolean }) {
   return (
     <dl className="tarjeta grid grid-cols-1 divide-y divide-line sm:grid-flow-col sm:auto-cols-fr sm:divide-x sm:divide-y-0">
       {items.map((k) => (
-        <div key={k.etiqueta} className="px-6 py-5">
+        <div key={k.etiqueta} className={compacto ? "px-5 py-3" : "px-6 py-5"}>
           <dt className="etiqueta">{k.etiqueta}</dt>
-          <dd className={cx("num mt-1 text-3xl", { ink: "text-ink", sun: "text-sun-700", batt: "text-batt-700", net: "text-net-700" }[k.tono ?? "ink"])}>{k.valor}</dd>
+          <dd className={cx("num mt-0.5", compacto ? "text-2xl" : "mt-1 text-3xl", { ink: "text-ink", sun: "text-sun-700", batt: "text-batt-700", net: "text-net-700" }[k.tono ?? "ink"])}>{k.valor}</dd>
           {k.nota && <p className="mt-0.5 text-xs text-muted">{k.nota}</p>}
         </div>
       ))}

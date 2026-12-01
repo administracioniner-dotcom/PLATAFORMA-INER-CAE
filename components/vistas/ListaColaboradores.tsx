@@ -15,7 +15,7 @@ export function ListaColaboradores({ filas, tot, conteos, q, f, esAdmin, meses, 
   meses: string[]; avances: number[][];
 }) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow !mb-0">Equipo INER</p>
@@ -28,16 +28,16 @@ export function ListaColaboradores({ filas, tot, conteos, q, f, esAdmin, meses, 
         </div>
       </div>
 
-      <section className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
-        <div className="tarjeta p-6">
-          <h2 className="mb-3 font-bold">Recorrido de todos los clientes activos</h2>
-          {tot.n === 0 ? <p className="rounded-xl bg-soft p-4 text-sm text-muted">Todavía no hay clientes activos.</p> : <Embudo conteos={conteos} />}
+      <section className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+        <div className="tarjeta p-4 sm:p-5">
+          <h2 className="mb-2.5 font-bold">Recorrido de todos los clientes activos</h2>
+          {tot.n === 0 ? <p className="rounded-xl bg-soft p-4 text-sm text-muted">Todavía no hay clientes activos.</p> : <Embudo conteos={conteos} linea />}
         </div>
-        <Kpi tono="marca" etiqueta="Comisión por pagar" valor={eur0(tot.porCobrar)}
+        <Kpi tono="marca" compacto etiqueta="Comisión por pagar" valor={eur0(tot.porCobrar)}
           nota={tot.pend > 0 ? `${tot.pend} pago${tot.pend > 1 ? "s" : ""} solicitado${tot.pend > 1 ? "s" : ""} por los colaboradores` : "Ningún pago solicitado ahora mismo"} />
       </section>
 
-      <KpiFila items={[
+      <KpiFila compacto items={[
         { etiqueta: "Clientes activos", valor: String(tot.n) },
         { tono: "sun", etiqueta: "Pagos solicitados", valor: String(tot.pend) },
         { tono: "batt", etiqueta: "Por pagar a clientes", valor: eur0(tot.aClientes), nota: "Con CAE expedido, sin pagar" },
@@ -63,7 +63,7 @@ export function ListaColaboradores({ filas, tot, conteos, q, f, esAdmin, meses, 
         {filas.length === 0 && <li className="col-span-full"><Vacio icono="sol" titulo="No hay colaboradores aquí" texto={f === "todos" && !q ? "Crea el primero desde «Crear colaborador» y aparecerá en esta lista." : "Ninguno cumple este filtro o esta búsqueda."} /></li>}
         {filas.map((r) => (
           <li key={r.p.id} className="flex min-w-0">
-            <Link href={`/equipo/colaboradores/${r.p.id}`} className="tarjeta block w-full min-w-0 p-5 transition duration-200 hover:-translate-y-0.5 hover:shadow-lift">
+            <Link href={`/equipo/colaboradores/${r.p.id}`} className="tarjeta block w-full min-w-0 p-4 transition duration-200 hover:-translate-y-0.5 hover:shadow-lift">
               <div className="flex items-start gap-3">
                 <Avatar nombre={r.p.nombre ?? r.p.email} />
                 <div className="min-w-0 flex-1">
@@ -73,8 +73,8 @@ export function ListaColaboradores({ filas, tot, conteos, q, f, esAdmin, meses, 
                 {r.pendientes > 0 && <span className="latido shrink-0 rounded-full bg-cta px-2.5 py-0.5 text-xs font-bold text-white">{r.pendientes} pago{r.pendientes > 1 ? "s" : ""}</span>}
               </div>
               {r.p.estado === "invitado" && <p className="mt-3 inline-block rounded-full bg-soft px-2.5 py-0.5 text-xs font-semibold text-muted">Aún no ha entrado</p>}
-              <div className="mt-4"><Embudo conteos={r.porFase} compacto /></div>
-              <dl className="mt-4 flex justify-between text-sm">
+              <div className="mt-3"><Embudo conteos={r.porFase} compacto /></div>
+              <dl className="mt-3 flex justify-between text-sm">
                 <div><dt className="text-xs text-muted">Clientes</dt><dd className="num text-lg">{r.n}</dd></div>
                 <div className="text-right"><dt className="text-xs text-muted">Por pagar</dt><dd className="num text-lg">{eur(r.porCobrar)}</dd></div>
               </dl>
