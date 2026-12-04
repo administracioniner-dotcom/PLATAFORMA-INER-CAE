@@ -1,9 +1,5 @@
-import type { Metadata } from "next";
+import { metadatos } from "@/lib/metadatos";
 
-export const metadata: Metadata = {
-  title: "Panel del equipo · INER",
-  description: "Gestión de colaboradores, clientes, fases y pagos CAE",
-  robots: { index: false, follow: false },
-};
+export const metadata = metadatos("Panel del equipo · INER", "Gestión de colaboradores, clientes, fases y pagos CAE");
 
 export default function EquipoRaiz({ children }: { children: React.ReactNode }) { return children; }
