@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { Titillium_Web, JetBrains_Mono } from "next/font/google";
 import { Toaster } from "@/components/Toaster";
+import { URL_PORTAL, metadatos } from "@/lib/metadatos";
 import "./globals.css";
 
 const titillium = Titillium_Web({ subsets: ["latin"], weight: ["300", "400", "600", "700", "900"], variable: "--font-titillium" });
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
-export const metadata: Metadata = { title: "Portal de colaboradores · INER", description: "Seguimiento de clientes y comisiones CAE", robots: { index: false, follow: false } };
+export const metadata: Metadata = { metadataBase: new URL(URL_PORTAL), ...metadatos("Portal de colaboradores · INER", "Seguimiento de clientes y comisiones CAE") };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
